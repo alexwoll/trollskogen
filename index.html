@@ -27,10 +27,10 @@
 const { useState, useEffect, useRef } = React;
 
 const CLASSES = [
-  { id: "riddare", icon: "\u{1F5E1}\uFE0F", name: "Riddare", desc: "Modig och stark. Bäst på att slåss och skydda andra.", stat: "Styrka +1", gear: "Svärd & sköld", special: "Sköldsving \u2014 Slå undan en attack helt, tar ingen skada.", color: "#8b2232" },
-  { id: "magiker", icon: "\u2728", name: "Magiker", desc: "Klok och mystisk. Kan kasta trollformler och lösa gåtor.", stat: "Magi +1", gear: "Trollstav", special: "Stormvind \u2014 Blås bort alla fiender i närheten.", color: "#6a3fa0" },
-  { id: "ranger", icon: "\u{1F3F9}", name: "Ranger", desc: "Snabb och smidig. Bäst på att smyga, spåra och skjuta med pilbåge.", stat: "Smidighet +1", gear: "Pilbåge & kappa", special: "Skuggsteg \u2014 Bli osynlig ett kort ögonblick.", color: "#2d6a4f" },
-  { id: "bard", icon: "\u{1F3B5}", name: "Bard", desc: "Charmig och smart. Kan prata sig ur problem och inspirera andra.", stat: "Karisma +1", gear: "Luta & sångbok", special: "Hjältesång \u2014 Alla vänner får +1 på sitt nästa slag.", color: "#b8860b" },
+  { id: "riddare", icon: "\u{1F5E1}\uFE0F", name: "Riddare", desc: "Modig och stark! Slåss med svärd och skyddar sina vänner.", stat: "Styrka +1", gear: "Svärd & sköld", special: "Sköldsving \u2014 Slå undan en attack helt, tar ingen skada.", color: "#8b2232" },
+  { id: "trollkarl", icon: "\u2728", name: "Trollkarl", desc: "Kan trolla! Kastar magiska formler och löser knepiga gåtor.", stat: "Magi +1", gear: "Trollstav & trollbok", special: "Stormvind \u2014 Blås bort alla fiender i närheten.", color: "#6a3fa0" },
+  { id: "jagare", icon: "\u{1F3F9}", name: "Jägare", desc: "Snabb och tyst! Smyger genom skogen och skjuter med pilbåge.", stat: "Smidighet +1", gear: "Pilbåge & skogskappa", special: "Skuggsteg \u2014 Bli osynlig ett kort ögonblick.", color: "#2d6a4f" },
+  { id: "spelman", icon: "\u{1F3B5}", name: "Spelman", desc: "Spelar musik och sjunger! Kan charma vem som helst och peppa sina vänner.", stat: "Karisma +1", gear: "Luta & sångbok", special: "Hjältesång \u2014 Alla vänner får +1 på sitt nästa slag.", color: "#b8860b" },
 ];
 
 const MAX_HEARTS = 5;
@@ -301,7 +301,7 @@ function Trollskogen() {
   const names = heroes.map(h => h.name || "???");
   const nameList = names.length === 1 ? names[0] : names.slice(0, -1).join(", ") + " och " + names[names.length - 1];
   const heroClasses = heroes.map(h => CLASSES.find(c => c.id === h.classId));
-  const hasBard = heroClasses.some(c => c?.id === "bard");
+  const hasBard = heroClasses.some(c => c?.id === "spelman");
   const singular = heroes.length === 1;
   const hjalte = singular ? names[0] : "hjältarna";
   const Hjalte = singular ? names[0] : "Hjältarna";
@@ -412,7 +412,7 @@ function Trollskogen() {
                 ))}
               </tbody>
             </table>
-            <p>Lägg till <strong>+1</strong> om hjälten använder sin klassfördel (t.ex. en Riddare slåss). Lägg till <strong>+1 extra</strong> per hjälte som hjälper till.</p>
+            <p>Lägg till <strong>+1</strong> om hjälten använder sin klassfördel (t.ex. en Riddare slåss, en Trollkarl trollar). Lägg till <strong>+1 extra</strong> per hjälte som hjälper till.</p>
 
             <h4 style={{ fontFamily: "'Cinzel', serif", fontSize: 18, color: "#2c1810", marginTop: 28, marginBottom: 10 }}>Viktiga principer</h4>
 
@@ -551,7 +551,7 @@ function Trollskogen() {
               <div style={{ fontFamily: "'Cinzel', serif", fontSize: 13, color: "#5a3a28", marginBottom: 8, letterSpacing: 1 }}>MÖJLIGA VÄGAR:</div>
               <Choice><strong>Hjälpa draken</strong> — Dra ut taggen (slag 4+).{!singular && " En hjälte kan hålla fast vingen medan en annan drar (samarbetsbonus!)."} Lyckas {pronomen} blir draken tacksam och släpper getterna. <em>Misslyckas: draken fräser till av smärta, {singular ? names[0] : "någon"} måste lugna den (Karismaslag).</em></Choice>
               <Choice><strong>Skrämma bort draken</strong> — Stridsslag eller kreativitet. Draken flyger iväg, men getterna springer åt alla håll!</Choice>
-              <Choice><strong>Prata med draken</strong>{hasBard ? " — perfekt för er Bard!" : " — fungerar bäst med Pims hjälp."} Draken heter <strong>Kvick</strong> och berättar att den flög vilse i en storm.</Choice>
+              <Choice><strong>Prata med draken</strong>{hasBard ? " — perfekt för er Spelman!" : " — fungerar bäst med Pims hjälp."} Draken heter <strong>Kvick</strong> och berättar att den flög vilse i en storm.</Choice>
             </div>
             <GmNote>Om de väljer att hjälpa draken: Beskriv hur taggen sitter djupt, hur draken gnyr men tittar på dem med stora ögon. Om de lyckas, låt draken nosa på dem och göra ett litet spinnande ljud. Det ska kännas hjärtligt!</GmNote>
             <DiceRoller heroes={heroes} />
