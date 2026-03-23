@@ -1,0 +1,794 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Trollskogen – Ett Fantasyrollspel</title>
+<meta name="description" content="Trollskogen — ett interaktivt fantasyrollspel för familjen. Skapa hjältar, slå tärning och utforska en magisk skog.">
+<meta property="og:title" content="Trollskogen – Ett Fantasyrollspel">
+<meta property="og:description" content="Skapa hjältar och ge er ut på äventyr i Trollskogen!">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏰</text></svg>">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@400;700&family=Cinzel:wght@400;600;700&family=Crimson+Text:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+<script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.9/babel.min.js"></script>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #1a0e08; font-family: 'Crimson Text', Georgia, serif; }
+  @keyframes popIn { from { transform: scale(0.5) rotate(-20deg); opacity: 0; } to { transform: scale(1) rotate(0); opacity: 1; } }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+  @keyframes glow { 0%,100% { filter: drop-shadow(0 0 20px rgba(201,168,76,0.3)); } 50% { filter: drop-shadow(0 0 40px rgba(201,168,76,0.7)); } }
+  input, textarea, select { font-family: 'Crimson Text', Georgia, serif; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useEffect, useRef } = React;
+
+const CLASSES = [
+  { id: "riddare", icon: "\u{1F5E1}\uFE0F", name: "Riddare", desc: "Modig och stark. Bäst på att slåss och skydda andra.", stat: "Styrka +1", gear: "Svärd & sköld", special: "Sköldsving \u2014 Slå undan en attack helt, tar ingen skada.", color: "#8b2232" },
+  { id: "magiker", icon: "\u2728", name: "Magiker", desc: "Klok och mystisk. Kan kasta trollformler och lösa gåtor.", stat: "Magi +1", gear: "Trollstav", special: "Stormvind \u2014 Blås bort alla fiender i närheten.", color: "#6a3fa0" },
+  { id: "ranger", icon: "\u{1F3F9}", name: "Ranger", desc: "Snabb och smidig. Bäst på att smyga, spåra och skjuta med pilbåge.", stat: "Smidighet +1", gear: "Pilbåge & kappa", special: "Skuggsteg \u2014 Bli osynlig ett kort ögonblick.", color: "#2d6a4f" },
+  { id: "bard", icon: "\u{1F3B5}", name: "Bard", desc: "Charmig och smart. Kan prata sig ur problem och inspirera andra.", stat: "Karisma +1", gear: "Luta & sångbok", special: "Hjältesång \u2014 Alla vänner får +1 på sitt nästa slag.", color: "#b8860b" },
+];
+
+const MAX_HEARTS = 5;
+const STORAGE_HEROES = "trollskogen-heroes";
+const STORAGE_SCENE = "trollskogen-scene";
+
+function rollD8() { return Math.floor(Math.random() * 8) + 1; }
+
+function resultText(val) {
+  if (val <= 1) return { label: "Katastrof!", color: "#8b2232", desc: "Det går riktigt illa, och något oväntat dåligt händer dessutom." };
+  if (val <= 3) return { label: "Misslyckas", color: "#a05a2c", desc: "Det funkar inte, men hjälten kan prova något annat." };
+  if (val <= 5) return { label: "Lyckas (men\u2026)", color: "#b8860b", desc: "Det funkar! Men det kostar något eller skapar ett nytt problem." };
+  if (val <= 7) return { label: "Lyckas!", color: "#2d6a4f", desc: "Det går bra, precis som hjälten hoppades." };
+  return { label: "Briljant!", color: "#6a3fa0", desc: "Perfekt! Det lyckas och något extra bra händer." };
+}
+
+// ─── Storage via localStorage ───
+function saveData(key, val) {
+  try { localStorage.setItem(key, JSON.stringify(val)); } catch(e) {}
+}
+function loadData(key) {
+  try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : null; } catch(e) { return null; }
+}
+function deleteData(key) {
+  try { localStorage.removeItem(key); } catch(e) {}
+}
+
+// ─── Shared UI Components ───
+function ReadAloud({ children }) {
+  return (
+    <div style={{
+      fontStyle: "italic", color: "#5a3a28", background: "rgba(201,168,76,0.08)",
+      padding: "16px 20px", borderRadius: 8, margin: "16px 0", borderLeft: "3px solid #c9a84c", lineHeight: 1.8, fontSize: 17
+    }}>
+      {children}
+    </div>
+  );
+}
+
+function Choice({ children }) {
+  return (
+    <div style={{ display: "flex", alignItems: "flex-start", gap: 10, margin: "8px 0" }}>
+      <span style={{ color: "#2d6a4f", fontWeight: "bold", fontSize: 20, lineHeight: 1.5 }}>{"\u2192"}</span>
+      <div style={{ fontSize: 17 }}>{children}</div>
+    </div>
+  );
+}
+
+function Callout({ title, color, children }) {
+  const colors = { emerald: "#2d6a4f", ruby: "#8b2232", gold: "#b8860b" };
+  const c = colors[color] || colors.emerald;
+  return (
+    <div style={{
+      background: c + "0d", borderLeft: "4px solid " + c, padding: "16px 20px", margin: "20px 0", borderRadius: "0 8px 8px 0"
+    }}>
+      <div style={{ fontFamily: "'Cinzel', serif", fontWeight: 700, fontSize: 15, color: c, marginBottom: 6 }}>{title}</div>
+      <div style={{ fontSize: 16, color: "#5a3a28" }}>{children}</div>
+    </div>
+  );
+}
+
+function GmNote({ children }) {
+  return (
+    <div style={{
+      background: "rgba(42,74,127,0.06)", border: "1px dashed rgba(42,74,127,0.3)", borderRadius: 8,
+      padding: "12px 16px", margin: "16px 0", fontSize: 15, color: "#2a4a7f"
+    }}>
+      <span style={{ fontFamily: "'Cinzel', serif", fontSize: 13, fontWeight: 700, letterSpacing: 1, marginRight: 6 }}>{"\uD83C\uDFAD"} BERÄTTAREN:</span>
+      {children}
+    </div>
+  );
+}
+
+// ─── Dice Roller (manual + digital) ───
+function DiceRoller({ heroes }) {
+  const [selectedHero, setSelectedHero] = useState(0);
+  const [bonus, setBonus] = useState(0);
+  const [result, setResult] = useState(null);
+  const [rolling, setRolling] = useState(false);
+  const [manualVal, setManualVal] = useState("");
+
+  function applyResult(raw, b) {
+    const total = Math.min(raw + b, 8);
+    setResult({ raw, bonus: b, total, ...resultText(total) });
+  }
+
+  const rollDigital = () => {
+    setRolling(true);
+    setResult(null);
+    setTimeout(() => {
+      applyResult(rollD8(), bonus);
+      setRolling(false);
+    }, 600);
+  };
+
+  const submitManual = () => {
+    const v = parseInt(manualVal, 10);
+    if (v >= 1 && v <= 8) {
+      applyResult(v, bonus);
+      setManualVal("");
+    }
+  };
+
+  return (
+    <div style={{ background: "rgba(44,24,16,0.06)", borderRadius: 12, padding: "20px 24px", margin: "20px 0" }}>
+      <div style={{ fontFamily: "'Cinzel', serif", fontWeight: 700, fontSize: 16, marginBottom: 12, color: "#2c1810" }}>{"\uD83C\uDFB2"} Tärningsslag</div>
+
+      {/* Hero select */}
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
+        {heroes.map((h, i) => {
+          const cls = CLASSES.find(c => c.id === h.classId);
+          return (
+            <button key={i} onClick={() => setSelectedHero(i)} style={{
+              padding: "6px 14px", borderRadius: 20, border: selectedHero === i ? "2px solid #c9a84c" : "1px solid #ccc",
+              background: selectedHero === i ? "#c9a84c22" : "white", cursor: "pointer", fontFamily: "'Crimson Text', serif", fontSize: 15
+            }}>
+              {cls?.icon} {h.name || "Hjälte " + (i+1)}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Bonus */}
+      <div style={{ marginBottom: 14 }}>
+        <label style={{ fontSize: 15, fontFamily: "'Crimson Text', serif" }}>
+          Bonus:{" "}
+          <select value={bonus} onChange={e => setBonus(Number(e.target.value))} style={{ padding: "4px 8px", borderRadius: 6, border: "1px solid #ccc", fontFamily: "'Crimson Text', serif" }}>
+            {[0,1,2,3,4].map(b => <option key={b} value={b}>+{b}</option>)}
+          </select>
+        </label>
+      </div>
+
+      {/* Two input modes side by side */}
+      <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "stretch" }}>
+        {/* Physical die */}
+        <div style={{ flex: "1 1 180px", background: "rgba(255,255,255,0.5)", borderRadius: 10, padding: "14px 16px", border: "1px solid #c9a84c55" }}>
+          <div style={{ fontFamily: "'Cinzel', serif", fontSize: 13, color: "#5a3a28", marginBottom: 8, letterSpacing: 1 }}>{"\uD83E\uDDE1"} Fysisk tärning</div>
+          <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 4, flex: 1 }}>
+              {[1,2,3,4,5,6,7,8].map(v => (
+                <button key={v} onClick={() => { setManualVal(String(v)); }} style={{
+                  width: "100%", padding: "6px 0", borderRadius: 6, fontSize: 16, fontFamily: "'Cinzel Decorative', serif", fontWeight: 700, cursor: "pointer",
+                  border: manualVal === String(v) ? "2px solid #c9a84c" : "1px solid #ccc",
+                  background: manualVal === String(v) ? "#c9a84c22" : "white", color: "#2c1810",
+                  transition: "all 0.15s"
+                }}>{v}</button>
+              ))}
+            </div>
+          </div>
+          <button onClick={submitManual} disabled={!manualVal} style={{
+            marginTop: 8, width: "100%", padding: "8px", borderRadius: 8, border: "none",
+            background: manualVal ? "#2c1810" : "#bbb", color: "#e8d48b",
+            fontFamily: "'Cinzel', serif", fontSize: 14, cursor: manualVal ? "pointer" : "not-allowed", transition: "all 0.2s"
+          }}>
+            Registrera slag
+          </button>
+        </div>
+
+        {/* Digital die */}
+        <div style={{ flex: "1 1 180px", background: "rgba(255,255,255,0.5)", borderRadius: 10, padding: "14px 16px", border: "1px solid #c9a84c55" }}>
+          <div style={{ fontFamily: "'Cinzel', serif", fontSize: 13, color: "#5a3a28", marginBottom: 8, letterSpacing: 1 }}>{"\u2728"} Digital tärning</div>
+          <button onClick={rollDigital} disabled={rolling} style={{
+            width: "100%", padding: "20px", borderRadius: 8, border: "none", background: "#2c1810", color: "#e8d48b",
+            fontFamily: "'Cinzel', serif", fontSize: 16, cursor: "pointer", letterSpacing: 1, opacity: rolling ? 0.6 : 1, transition: "opacity 0.2s"
+          }}>
+            {rolling ? "Kastar\u2026" : "Slå D8"}
+          </button>
+          <div style={{ fontSize: 12, color: "#999", marginTop: 6, textAlign: "center", fontStyle: "italic" }}>
+            Inget fysisk tärning? Klicka här!
+          </div>
+        </div>
+      </div>
+
+      {/* Result */}
+      {result && (
+        <div style={{ marginTop: 16, display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap", animation: "fadeIn 0.3s ease-out" }}>
+          <div style={{
+            width: 64, height: 64, borderRadius: 12, background: "#2c1810", color: "#e8d48b",
+            display: "flex", alignItems: "center", justifyContent: "center", fontFamily: "'Cinzel Decorative', serif",
+            fontSize: 28, flexShrink: 0, boxShadow: "0 4px 12px rgba(44,24,16,0.3)", animation: "popIn 0.3s ease-out"
+          }}>
+            {result.total}
+          </div>
+          <div>
+            <div style={{ fontFamily: "'Cinzel', serif", fontWeight: 700, fontSize: 18, color: result.color }}>{result.label}</div>
+            <div style={{ fontSize: 15, color: "#5a3a28", fontFamily: "'Crimson Text', serif" }}>
+              {result.desc}
+              {result.bonus > 0 && <span style={{ opacity: 0.6 }}> (slag {result.raw} + {result.bonus} bonus)</span>}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── Heart Tracker ───
+function HeartTracker({ hero, onChange }) {
+  return (
+    <div style={{ display: "flex", gap: 4, cursor: "pointer" }}>
+      {Array.from({ length: MAX_HEARTS }).map((_, i) => (
+        <span key={i} onClick={() => onChange(i < hero.hearts ? i : i + 1)} style={{ fontSize: 22, opacity: i < hero.hearts ? 1 : 0.25, transition: "opacity 0.2s" }}>
+          {"\u2764\uFE0F"}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════
+// ─── Main Application ───
+// ═══════════════════════════════════════
+function Trollskogen() {
+  const [heroes, setHeroes] = useState([]);
+  const [phase, setPhase] = useState("loading");
+  const [currentScene, setCurrentScene] = useState(0);
+
+  // Load saved data on mount
+  useEffect(() => {
+    const saved = loadData(STORAGE_HEROES);
+    const savedScene = loadData(STORAGE_SCENE);
+    if (saved && saved.length > 0) {
+      setHeroes(saved);
+      setCurrentScene(savedScene || 0);
+      setPhase("adventure");
+    } else {
+      setHeroes([emptyHero()]);
+      setPhase("create");
+    }
+  }, []);
+
+  // Persist heroes
+  useEffect(() => {
+    if (phase === "adventure" && heroes.length > 0) saveData(STORAGE_HEROES, heroes);
+  }, [heroes, phase]);
+
+  // Persist scene
+  useEffect(() => {
+    if (phase === "adventure") saveData(STORAGE_SCENE, currentScene);
+  }, [currentScene, phase]);
+
+  function emptyHero() { return { name: "", classId: "", appearance: "", background: "", hearts: MAX_HEARTS, specialUsed: false }; }
+
+  function updateHero(idx, updates) {
+    setHeroes(prev => prev.map((h, i) => i === idx ? { ...h, ...updates } : h));
+  }
+
+  function addHero() { if (heroes.length < 4) setHeroes(prev => [...prev, emptyHero()]); }
+  function removeHero(idx) { if (heroes.length > 1) setHeroes(prev => prev.filter((_, i) => i !== idx)); }
+  function canStart() { return heroes.every(h => h.name.trim() && h.classId); }
+
+  function startAdventure() {
+    if (!canStart()) return;
+    setPhase("adventure");
+    setCurrentScene(0);
+  }
+
+  function resetAll() {
+    if (!confirm("Vill du verkligen börja om? Alla hjältar och framsteg raderas.")) return;
+    deleteData(STORAGE_HEROES);
+    deleteData(STORAGE_SCENE);
+    setHeroes([emptyHero()]);
+    setPhase("create");
+    setCurrentScene(0);
+  }
+
+  // ─── Dynamic text helpers ───
+  const names = heroes.map(h => h.name || "???");
+  const nameList = names.length === 1 ? names[0] : names.slice(0, -1).join(", ") + " och " + names[names.length - 1];
+  const heroClasses = heroes.map(h => CLASSES.find(c => c.id === h.classId));
+  const hasBard = heroClasses.some(c => c?.id === "bard");
+  const singular = heroes.length === 1;
+  const hjalte = singular ? names[0] : "hjältarna";
+  const Hjalte = singular ? names[0] : "Hjältarna";
+  const pronomen = singular ? "hen" : "de";
+  const ni = singular ? "du" : "ni";
+  const Ni = singular ? "Du" : "Ni";
+  const er = singular ? "dig" : "er";
+
+  // ─── Scenes ───
+  function getScenes() {
+    return [
+      // Scene: How to play guide
+      {
+        title: "Så spelar ni", number: null,
+        content: (
+          <>
+            <div style={{ textAlign: "center", padding: "20px 0 10px" }}>
+              <div style={{ fontSize: 48, marginBottom: 8 }}>{"\uD83D\uDCD6"}</div>
+            </div>
+            <p style={{ fontStyle: "italic", color: "#5a3a28", textAlign: "center", marginBottom: 24 }}>
+              En snabbguide för dig som är Berättare. Läs igenom detta innan ni börjar!
+            </p>
+
+            <Callout title="Berättarens roll i korthet" color="gold">
+              Du är inte motståndare — du är regissör, sidokaraktärer och värld. Ditt jobb är att göra spelarna till hjältar i sin egen berättelse.
+            </Callout>
+
+            <h4 style={{ fontFamily: "'Cinzel', serif", fontSize: 18, color: "#2c1810", marginTop: 28, marginBottom: 10 }}>Grundflödet i varje scen</h4>
+
+            <div style={{ background: "rgba(42,74,127,0.06)", border: "1px solid rgba(42,74,127,0.15)", borderRadius: 10, padding: 20, margin: "12px 0" }}>
+              <div style={{ display: "flex", gap: 12, marginBottom: 16, alignItems: "flex-start" }}>
+                <div style={{ background: "#2a4a7f", color: "white", borderRadius: "50%", width: 28, height: 28, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 14, fontWeight: 700, flexShrink: 0 }}>1</div>
+                <div>
+                  <strong>Beskriv platsen.</strong> Läs den kursiva texten högt (eller berätta fritt med egna ord). Måla upp vad hjältarna ser, hör och känner.
+                </div>
+              </div>
+              <div style={{ display: "flex", gap: 12, marginBottom: 16, alignItems: "flex-start" }}>
+                <div style={{ background: "#2a4a7f", color: "white", borderRadius: "50%", width: 28, height: 28, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 14, fontWeight: 700, flexShrink: 0 }}>2</div>
+                <div>
+                  <strong>Presentera situationen.</strong> Berätta vad som händer och vilka de möter. Spela sidokaraktärerna med röster om du vill!
+                </div>
+              </div>
+              <div style={{ display: "flex", gap: 12, marginBottom: 16, alignItems: "flex-start" }}>
+                <div style={{ background: "#2a4a7f", color: "white", borderRadius: "50%", width: 28, height: 28, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 14, fontWeight: 700, flexShrink: 0 }}>3</div>
+                <div>
+                  <strong>Fråga: "Vad gör ni?"</strong> Låt spelarna bestämma fritt. De behöver <em>inte</em> välja bland alternativen — de finns bara som inspiration om någon kör fast.
+                </div>
+              </div>
+              <div style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
+                <div style={{ background: "#2a4a7f", color: "white", borderRadius: "50%", width: 28, height: 28, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 14, fontWeight: 700, flexShrink: 0 }}>4</div>
+                <div>
+                  <strong>Avgör om det behövs ett slag.</strong> Enkla saker lyckas automatiskt. Slå bara tärning när det är spännande, farligt eller osäkert.
+                </div>
+              </div>
+            </div>
+
+            <h4 style={{ fontFamily: "'Cinzel', serif", fontSize: 18, color: "#2c1810", marginTop: 28, marginBottom: 10 }}>Vad du säger vs. vad som står i texten</h4>
+            <div style={{ background: "rgba(201,168,76,0.08)", borderRadius: 10, padding: 20, margin: "12px 0" }}>
+              <p style={{ marginBottom: 12 }}>Texten i varje scen är uppdelad så här:</p>
+              <div style={{ display: "flex", gap: 10, marginBottom: 10, alignItems: "flex-start" }}>
+                <div style={{ background: "rgba(201,168,76,0.2)", borderLeft: "3px solid #c9a84c", padding: "6px 10px", borderRadius: 4, fontSize: 15, fontStyle: "italic", flex: 1 }}>Kursiv text i gula rutor</div>
+                <div style={{ fontSize: 15, flex: 1 }}>{"\u2192"} <strong>Läs högt</strong> (eller berätta fritt med egna ord)</div>
+              </div>
+              <div style={{ display: "flex", gap: 10, marginBottom: 10, alignItems: "flex-start" }}>
+                <div style={{ padding: "6px 10px", fontSize: 15, flex: 1 }}>Vanlig text med <strong>fetstil</strong></div>
+                <div style={{ fontSize: 15, flex: 1 }}>{"\u2192"} <strong>Instruktioner till dig</strong> — berätta med egna ord eller agera ut</div>
+              </div>
+              <div style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
+                <div style={{ padding: "6px 10px", fontSize: 15, flex: 1, display: "flex", alignItems: "center", gap: 6 }}><span style={{ color: "#2d6a4f", fontWeight: "bold" }}>{"\u2192"}</span> Pilar med alternativ</div>
+                <div style={{ fontSize: 15, flex: 1 }}>{"\u2192"} <strong>Idéer</strong> om spelarna inte vet vad de ska göra, inte regler att följa</div>
+              </div>
+            </div>
+
+            <h4 style={{ fontFamily: "'Cinzel', serif", fontSize: 18, color: "#2c1810", marginTop: 28, marginBottom: 10 }}>Exempel: Så kan det låta</h4>
+            <div style={{ background: "rgba(45,106,79,0.06)", border: "1px solid rgba(45,106,79,0.15)", borderRadius: 10, padding: 20, margin: "12px 0", fontSize: 16 }}>
+              <p style={{ marginBottom: 8 }}><strong style={{ color: "#2d6a4f" }}>Berättaren:</strong> <em>"Byn Ekbacken ligger vid kanten av en mörk skog. I natt vaknade alla av ett fruktansvärt vrål…"</em> (läser den kursiva texten)</p>
+              <p style={{ marginBottom: 8 }}><strong style={{ color: "#2d6a4f" }}>Berättaren:</strong> "En gammal kvinna med flätor kommer fram till er. Hon ser orolig ut." (berättar om Greta med egna ord)</p>
+              <p style={{ marginBottom: 8 }}><strong style={{ color: "#2d6a4f" }}>Berättaren</strong> (med gnällig röst): <em>"Åh, tack gudarna att ni är här! Krukmakarens getter har försvunnit in i skogen. Ingen annan vågar gå in. Kan ni hjälpa oss?"</em></p>
+              <p style={{ marginBottom: 8 }}><strong style={{ color: "#2d6a4f" }}>Berättaren:</strong> "Vad gör ni?"</p>
+              <p style={{ marginBottom: 8 }}><strong style={{ color: "#8b2232" }}>Spelaren:</strong> "Jag frågar Greta vad det var för vrål!"</p>
+              <p style={{ marginBottom: 8 }}><strong style={{ color: "#2d6a4f" }}>Berättaren:</strong> "Greta skakar på huvudet. 'Ingen vet. Men en liten pojke säger att han såg gula ögon i skogen…' Vill ni göra något mer innan ni ger er iväg?"</p>
+              <p style={{ marginBottom: 0 }}><strong style={{ color: "#8b2232" }}>Spelaren:</strong> "Jag vill undersöka spåren utanför byn!"</p>
+              <p style={{ marginBottom: 0 }}><strong style={{ color: "#2d6a4f" }}>Berättaren:</strong> "Okej! Det verkar svårt att se i leran — slå tärningen!"</p>
+            </div>
+
+            <h4 style={{ fontFamily: "'Cinzel', serif", fontSize: 18, color: "#2c1810", marginTop: 28, marginBottom: 10 }}>Resultat-tabellen (D8)</h4>
+            <table style={{ width: "100%", borderCollapse: "collapse", margin: "12px 0", fontSize: 16 }}>
+              <thead>
+                <tr>
+                  <th style={{ fontFamily: "'Cinzel', serif", background: "#2c1810", color: "#e8d48b", padding: "8px 12px", textAlign: "left", fontSize: 14 }}>Slag</th>
+                  <th style={{ fontFamily: "'Cinzel', serif", background: "#2c1810", color: "#e8d48b", padding: "8px 12px", textAlign: "left", fontSize: 14 }}>Resultat</th>
+                  <th style={{ fontFamily: "'Cinzel', serif", background: "#2c1810", color: "#e8d48b", padding: "8px 12px", textAlign: "left", fontSize: 14 }}>Vad händer?</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[
+                  ["1", "Katastrof!", "Det går riktigt illa, och något oväntat dåligt händer dessutom."],
+                  ["2\u20133", "Misslyckas", "Det funkar inte, men hjälten kan prova något annat."],
+                  ["4\u20135", "Lyckas, men\u2026", "Det funkar! Men det kostar något eller skapar ett nytt problem."],
+                  ["6\u20137", "Lyckas!", "Det går bra, precis som hjälten hoppades."],
+                  ["8", "Briljant!", "Perfekt! Det lyckas och något extra bra händer."],
+                ].map((row, i) => (
+                  <tr key={i}>
+                    <td style={{ padding: "8px 12px", borderBottom: "1px solid rgba(201,168,76,0.2)", fontFamily: "'Cinzel Decorative', serif", fontSize: 18, color: "#8b2232", fontWeight: 700 }}>{row[0]}</td>
+                    <td style={{ padding: "8px 12px", borderBottom: "1px solid rgba(201,168,76,0.2)", fontWeight: 600 }}>{row[1]}</td>
+                    <td style={{ padding: "8px 12px", borderBottom: "1px solid rgba(201,168,76,0.2)" }}>{row[2]}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p>Lägg till <strong>+1</strong> om hjälten använder sin klassfördel (t.ex. en Riddare slåss). Lägg till <strong>+1 extra</strong> per hjälte som hjälper till.</p>
+
+            <h4 style={{ fontFamily: "'Cinzel', serif", fontSize: 18, color: "#2c1810", marginTop: 28, marginBottom: 10 }}>Viktiga principer</h4>
+
+            <Callout title='"Ja, och\u2026"' color="emerald">
+              Om en spelare vill göra något som inte finns bland alternativen — fantastiskt! Säg "ja" och bygg vidare. <em>"Jag klättrar upp i ett träd och hoppar ner på draken!"</em> — Absolut, slå ett slag! Det är det som gör rollspel magiskt.
+            </Callout>
+
+            <Callout title="Misslycka framåt" color="ruby">
+              Ett misslyckat slag ska aldrig stoppa berättelsen. Det ska göra den <em>mer</em> intressant. Dörren var låst? Okej, men hjälten hörde ett ljud bakom sig. Bron gick sönder? De ramlade i vattnet men hittade en undervattensgång.
+            </Callout>
+
+            <Callout title="Fördela strålkastarljuset" color="gold">
+              Om en spelare är tystare, rikta en fråga direkt till deras karaktär: <em>"{heroes.length > 1 ? heroes[1].name || 'Hjälte 2' : names[0]}, du hör ett ljud bakom busken — vad gör du?"</em> Alla ska få känna sig viktiga.
+            </Callout>
+
+            <div style={{ background: "#2c1810", color: "#e8d48b", borderRadius: 10, padding: "20px 24px", marginTop: 28, textAlign: "center" }}>
+              <div style={{ fontFamily: "'Cinzel Decorative', serif", fontSize: 18, marginBottom: 8 }}>Den gyllene regeln</div>
+              <div style={{ fontFamily: "'Crimson Text', serif", fontSize: 17, lineHeight: 1.6 }}>
+                Om ni skrattar och pratar med varandra gör ni rätt — oavsett om ni följer reglerna perfekt eller inte.
+              </div>
+            </div>
+          </>
+        )
+      },
+      // Scene: Prolog
+      {
+        title: "Prolog", number: null,
+        content: (
+          <>
+            <div style={{ textAlign: "center", padding: "40px 0 20px" }}>
+              <div style={{ fontSize: 64, marginBottom: 16 }}>{"\uD83C\uDFF0"}</div>
+              <h2 style={{ fontFamily: "'Cinzel Decorative', serif", fontSize: "clamp(28px,6vw,42px)", color: "#8b2232", letterSpacing: 2, marginBottom: 8 }}>Trollskogen</h2>
+              <p style={{ fontStyle: "italic", color: "#5a3a28", maxWidth: 400, margin: "0 auto", lineHeight: 1.7 }}>
+                En magisk värld väntar bortom stigens slut…
+              </p>
+            </div>
+            <div style={{ background: "rgba(201,168,76,0.1)", borderRadius: 10, padding: 24, margin: "24px 0" }}>
+              <div style={{ fontFamily: "'Cinzel', serif", fontWeight: 700, fontSize: 17, marginBottom: 12 }}>{"\u2694\uFE0F"} Ert sällskap</div>
+              {heroes.map((h, i) => {
+                const cls = CLASSES.find(c => c.id === h.classId);
+                return (
+                  <div key={i} style={{ display: "flex", gap: 12, alignItems: "flex-start", marginBottom: i < heroes.length - 1 ? 16 : 0, paddingBottom: i < heroes.length - 1 ? 16 : 0, borderBottom: i < heroes.length - 1 ? "1px solid rgba(201,168,76,0.2)" : "none" }}>
+                    <div style={{ fontSize: 32, lineHeight: 1 }}>{cls?.icon}</div>
+                    <div>
+                      <div style={{ fontFamily: "'Cinzel', serif", fontWeight: 700, fontSize: 17, color: cls?.color }}>{h.name}</div>
+                      <div style={{ fontSize: 15, color: "#5a3a28" }}>{cls?.name} · {cls?.stat} · {cls?.gear}</div>
+                      {h.appearance && <div style={{ fontSize: 14, color: "#5a3a28", fontStyle: "italic", marginTop: 2 }}>{h.appearance}</div>}
+                      {h.background && <div style={{ fontSize: 14, color: "#5a3a28", marginTop: 2 }}>{h.background}</div>}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            <ReadAloud>
+              {singular
+                ? "I kanten av en stor, mörk skog ligger den lilla byn Ekbacken. Dit har " + names[0] + " kommit \u2014 " + (heroes[0].appearance ? heroes[0].appearance.toLowerCase().replace(/\.$/, '') + ', ' : '') + "en " + (heroClasses[0]?.name || '').toLowerCase() + " med ett uppdrag som ännu väntar\u2026"
+                : "I kanten av en stor, mörk skog ligger den lilla byn Ekbacken. Dit har " + nameList + " kommit \u2014 ett sällskap av äventyrare som snart ska ställas inför ett val som förändrar allt\u2026"
+              }
+            </ReadAloud>
+            <p><em>Berättaren: Läs den kursiva texten högt för att sätta stämningen. Gå sedan vidare till Scen 1 med knappen nedan.</em></p>
+          </>
+        )
+      },
+      {
+        title: "Byn Ekbacken", number: 1,
+        content: (
+          <>
+            <GmNote>Läs den kursiva texten högt. Beskriv gärna hur dimman ligger tät och det luktar rök från eldstäder.</GmNote>
+            <ReadAloud>
+              Byn Ekbacken ligger vid kanten av en stor, mörk skog. Folk kallar den Trollskogen, för konstiga saker händer där inne — ljus som dansar mellan träden, och ibland hörs sång som ingen sjunger. I natt vaknade alla av ett fruktansvärt vrål. Nu ligger dimma över byn och krukmakarens getter har försvunnit in i skogen.
+            </ReadAloud>
+            <GmNote>Spela Greta — en gammal kvinna med flätor och nyckelknippa. Ge henne gärna en gnällig eller orolig röst. Berätta att hon erbjuder en Trollskogsamulett som belöning. Fråga sedan: <strong>"Vad gör ni?"</strong></GmNote>
+            <p>Greta tittar på {nameList} och säger: <em>"Det finns ingen annan som kan hjälpa oss. {Ni} är {singular ? "den enda" : "de enda"} som vågar."</em></p>
+
+            <div style={{ background: "rgba(201,168,76,0.06)", borderRadius: 8, padding: "14px 18px", margin: "16px 0", border: "1px solid rgba(201,168,76,0.15)" }}>
+              <div style={{ fontFamily: "'Cinzel', serif", fontSize: 13, color: "#5a3a28", marginBottom: 8, letterSpacing: 1 }}>OM SPELARNA INTE VET VAD DE SKA GÖRA:</div>
+              <Choice>Fråga byborna om vad de sett — en pojke säger att han såg "gula ögon" i skogen.</Choice>
+              <Choice>Undersöka spåren utanför byn (slag 4+: {singular ? names[0] : "den som slår"} hittar enorma klomärken i leran).</Choice>
+              <Choice>Gå rakt in i skogen.</Choice>
+            </div>
+            <GmNote>Spelarna kan göra vad som helst här — fråga runt i byn, köpa utrustning, eller bara ge sig iväg. Lyssna på deras idéer. Tärning behövs bara om de försöker något svårt (t.ex. undersöka spår).</GmNote>
+            <DiceRoller heroes={heroes} />
+          </>
+        )
+      },
+      {
+        title: "In i Trollskogen", number: 2,
+        content: (
+          <>
+            <GmNote>Beskriv skogen med alla sinnen: det luktar jord och svamp, grenar knakar, ljuset silas genom löven. Läs sedan den kursiva texten.</GmNote>
+            <ReadAloud>
+              Skogen är tätare än {ni} trodde. Grenarna sträcker sig som fingrar över stigen, och marken är mjuk av mossa. Plötsligt hör {ni} ett litet pip — en liten lysande varelse sitter fast i ett spindelnät mellan två träd!
+            </ReadAloud>
+            <GmNote>Spela Pim med en pipig, glad röst. Pim är tacksam och lite yvig. Att befria Pim lyckas automatiskt — inget slag behövs. Det här är ett tillfälle att låta spelarna känna sig hjältemodiga utan risk.</GmNote>
+            <p>Det är en <strong>skogstomte</strong> vid namn <strong>Pim</strong>. Om {singular ? names[0] : "någon av " + nameList} befriar hen (automatiskt lyckat!) blir Pim tacksam och erbjuder sig att visa vägen.</p>
+            <p>Pim berättar: <em>"Det är en drake! En ung drake. Den kom flygande för tre nätter sedan. Den är inte ond… men den är rädd och hungrig."</em></p>
+            <Callout title="Pim som följeslagare" color="emerald">
+              Om Pim följer med kan hen lysa upp mörka platser och varna för faror. En gång under äventyret kan Pim låta en hjälte slå om ett misslyckat tärningsslag.
+            </Callout>
+            <GmNote>Fråga: "Vill ni att Pim följer med?" och sedan "Vad gör ni — fortsätter ni på stigen?" Gå vidare till nästa scen när de är redo.</GmNote>
+          </>
+        )
+      },
+      {
+        title: "Trollbäcken", number: 3,
+        content: (
+          <>
+            <GmNote>Det här är ett pussel-hinder, inte strid. Läs den kursiva texten och fråga sedan "Hur tar ni er över?"</GmNote>
+            <ReadAloud>
+              Stigen leder till en bäck med gnistrande vatten. Men bron är trasig — bara två ruttna plankor ligger kvar. På andra sidan fortsätter ett spår av klomärken. Bäcken porlar starkt och ser djup ut.
+            </ReadAloud>
+            <p>{Hjalte} måste ta sig över!{!singular && " Varje hjälte kan försöka på sitt eget sätt — eller hjälpa varandra (samarbetsbonus!)."}</p>
+            <GmNote>Lyssna på spelarnas idéer först! Alternativen nedan är bara backup om de inte vet. Belöna kreativa lösningar — om de hittar på något smart, låt det funka (kanske med ett slag).</GmNote>
+            <div style={{ background: "rgba(201,168,76,0.06)", borderRadius: 8, padding: "14px 18px", margin: "16px 0", border: "1px solid rgba(201,168,76,0.15)" }}>
+              <div style={{ fontFamily: "'Cinzel', serif", fontSize: 13, color: "#5a3a28", marginBottom: 8, letterSpacing: 1 }}>IDÉER OM DE KÖR FAST:</div>
+              <Choice><strong>Balansera på plankorna</strong> (Smidighetsslag 4+. Misslyckas: ramlar i vattnet, tappar en utrustning.)</Choice>
+              <Choice><strong>Trolla fram en bro av is</strong> (Magislag 4+. Misslyckas: bron smälter halvvägs.)</Choice>
+              <Choice><strong>Hitta en annan väg</strong> (Undersökningsslag 4+. Lyckas: hittar stepping stones.)</Choice>
+              <Choice><strong>Något helt eget!</strong> Låt {singular ? names[0] : "hjältarna"} vara kreativ{singular ? "" : "a"}.</Choice>
+            </div>
+            <GmNote>Även om de misslyckas ska de komma över — kanske blöta och utan en sak, men berättelsen fortsätter alltid.</GmNote>
+            <DiceRoller heroes={heroes} />
+          </>
+        )
+      },
+      {
+        title: "Drakens grotta", number: 4,
+        content: (
+          <>
+            <GmNote>Det här är äventyrets klimax! Läs texten långsamt och dramatiskt. Betona att draken är liten, skadad och rädd — inte ett monster.</GmNote>
+            <ReadAloud>
+              Mellan mossiga klippor öppnar sig en grotta. Rök sipprar ut, och där inne hör {ni} ett lågt mullrande. När {ni} smyger in ser {ni}: en liten drake, inte större än en ponny, med smaragdgröna fjäll. Den ligger hopkrupen kring krukmakarens getter — som verkar helt oskadda och äter hö. Draken har ett stort tagg fastkilat i sin vinge och gnyr av smärta.
+            </ReadAloud>
+            <GmNote>Fråga: "Vad gör ni?" och ge dem tid att diskutera. Det finns inget rätt svar! Alla tre vägar fungerar. Om de hittar på en fjärde väg — ännu bättre.</GmNote>
+            <div style={{ background: "rgba(201,168,76,0.06)", borderRadius: 8, padding: "14px 18px", margin: "16px 0", border: "1px solid rgba(201,168,76,0.15)" }}>
+              <div style={{ fontFamily: "'Cinzel', serif", fontSize: 13, color: "#5a3a28", marginBottom: 8, letterSpacing: 1 }}>MÖJLIGA VÄGAR:</div>
+              <Choice><strong>Hjälpa draken</strong> — Dra ut taggen (slag 4+).{!singular && " En hjälte kan hålla fast vingen medan en annan drar (samarbetsbonus!)."} Lyckas {pronomen} blir draken tacksam och släpper getterna. <em>Misslyckas: draken fräser till av smärta, {singular ? names[0] : "någon"} måste lugna den (Karismaslag).</em></Choice>
+              <Choice><strong>Skrämma bort draken</strong> — Stridsslag eller kreativitet. Draken flyger iväg, men getterna springer åt alla håll!</Choice>
+              <Choice><strong>Prata med draken</strong>{hasBard ? " — perfekt för er Bard!" : " — fungerar bäst med Pims hjälp."} Draken heter <strong>Kvick</strong> och berättar att den flög vilse i en storm.</Choice>
+            </div>
+            <GmNote>Om de väljer att hjälpa draken: Beskriv hur taggen sitter djupt, hur draken gnyr men tittar på dem med stora ögon. Om de lyckas, låt draken nosa på dem och göra ett litet spinnande ljud. Det ska kännas hjärtligt!</GmNote>
+            <DiceRoller heroes={heroes} />
+          </>
+        )
+      },
+      {
+        title: "Hemkomst", number: 5,
+        content: (
+          <>
+            <GmNote>Läs avslutningen högt och beskriv stämningen — lyktorna, jublet, lukten av mat. Låt varje spelare berätta vad deras hjälte gör när de kommer tillbaka. Det här är deras triumf!</GmNote>
+            <ReadAloud>
+              Med getterna framför {er} och skogen bakom {er} ser {ni} Ekbackens lyktor glimma i skymningen. Byborna jublar när {nameList} kommer tillbaka!
+            </ReadAloud>
+            <p>Byäldsten Greta ger {singular ? names[0] : "gruppen"} <strong>Trollskogsamuletten</strong> (ger +1 på alla slag mot magi{!singular && " — bestäm vem som bär den!"}).</p>
+            <p>Om {pronomen} hjälpte draken får {singular ? names[0] : "alla"} dessutom en <strong>drakfjäder</strong> — Kvick lovar att komma om {hjalte} någonsin behöver hjälp.</p>
+            {heroes.map((h, i) => {
+              const cls = CLASSES.find(c => c.id === h.classId);
+              return (
+                <div key={i} style={{ background: (cls?.color || "#888") + "11", border: "1px solid " + (cls?.color || "#888") + "33", borderRadius: 10, padding: "16px 20px", marginTop: 12 }}>
+                  <div style={{ fontFamily: "'Cinzel', serif", fontWeight: 700, color: cls?.color }}>
+                    {cls?.icon} {h.name}
+                  </div>
+                  <div style={{ fontSize: 15, color: "#5a3a28", marginTop: 4 }}>
+                    Utrustning: {cls?.gear}, Trollskogsamulett{singular ? "" : " (delad)"}, {h.specialUsed ? "Specialkraft: använd \u2713" : "Specialkraft: kvar \u2726"}
+                  </div>
+                  <div style={{ marginTop: 6 }}><HeartTracker hero={h} onChange={v => updateHero(i, { hearts: v })} /></div>
+                </div>
+              );
+            })}
+            <Callout title="Nästa äventyr?" color="gold">
+              Kanske hör {hjalte} rykten om en mystisk trollkarl i bergen? Eller så dyker Pim upp igen med nyheter om att Trollskogens träd börjat röra på sig… Världen är öppen!
+            </Callout>
+          </>
+        )
+      }
+    ];
+  }
+
+  const scenes = phase === "adventure" ? getScenes() : [];
+
+  // ─── Loading ───
+  if (phase === "loading") return (
+    <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", background: "#1a0e08", color: "#c9a84c", fontFamily: "'Cinzel', serif" }}>
+      Laddar…
+    </div>
+  );
+
+  // ─── Main Render ───
+  return (
+    <div style={{ minHeight: "100vh", background: "#1a0e08", fontFamily: "'Crimson Text', Georgia, serif", fontSize: 18, lineHeight: 1.7, color: "#2c1810" }}>
+      <div style={{ maxWidth: 800, margin: "0 auto", background: "#f5e6c8", minHeight: "100vh", boxShadow: "-8px 0 20px rgba(0,0,0,0.4), 8px 0 20px rgba(0,0,0,0.4)" }}>
+
+        {/* ═══ CHARACTER CREATION ═══ */}
+        {phase === "create" && (
+          <div>
+            {/* Cover */}
+            <div style={{
+              background: "radial-gradient(ellipse at 50% 30%, rgba(201,168,76,0.3), transparent 60%), linear-gradient(180deg, #1a0e08, #2c1810 30%, #3d2418 60%, #2c1810)",
+              padding: "60px 30px", textAlign: "center", position: "relative"
+            }}>
+              <div style={{ position: "absolute", top: 16, left: 16, right: 16, bottom: 16, border: "2px solid #c9a84c", borderRadius: 4, opacity: 0.3 }} />
+              <div style={{ fontSize: 56, marginBottom: 16, animation: "glow 3s ease-in-out infinite" }}>{"\uD83C\uDFF0"}</div>
+              <h1 style={{ fontFamily: "'Cinzel Decorative', serif", fontSize: "clamp(30px,6vw,48px)", color: "#c9a84c", letterSpacing: 3, textShadow: "0 2px 10px rgba(201,168,76,0.4)", marginBottom: 8 }}>Trollskogen</h1>
+              <div style={{ fontFamily: "'Cinzel', serif", fontSize: "clamp(14px,2.5vw,18px)", color: "#e8d48b", opacity: 0.8, letterSpacing: 4, textTransform: "uppercase" }}>Skapa era hjältar</div>
+            </div>
+
+            <div style={{ padding: "40px 30px" }}>
+              <p style={{ color: "#5a3a28", fontStyle: "italic", marginBottom: 24, textAlign: "center" }}>
+                Varje spelare skapar en hjälte. Fyll i namn, välj klass, och ge karaktären liv!
+              </p>
+
+              {heroes.map((hero, idx) => {
+                const selCls = CLASSES.find(c => c.id === hero.classId);
+                return (
+                  <div key={idx} style={{
+                    background: "linear-gradient(135deg, rgba(255,255,255,0.5), rgba(232,212,168,0.3))",
+                    border: hero.classId ? "2px solid " + (selCls?.color || "#c9a84c") + "44" : "1px solid #c9a84c",
+                    borderRadius: 12, padding: 24, marginBottom: 20, animation: "fadeIn 0.3s ease-out", position: "relative"
+                  }}>
+                    {heroes.length > 1 && (
+                      <button onClick={() => removeHero(idx)} style={{ position: "absolute", top: 8, right: 12, background: "none", border: "none", fontSize: 18, color: "#999", cursor: "pointer" }} title="Ta bort">{"\u2715"}</button>
+                    )}
+                    <div style={{ fontFamily: "'Cinzel', serif", fontWeight: 700, fontSize: 15, color: "#5a3a28", marginBottom: 16, letterSpacing: 1 }}>
+                      Hjälte {idx + 1}
+                    </div>
+
+                    <div style={{ marginBottom: 14 }}>
+                      <label style={{ fontFamily: "'Cinzel', serif", fontSize: 14, color: "#5a3a28", display: "block", marginBottom: 4 }}>Namn *</label>
+                      <input value={hero.name} onChange={e => updateHero(idx, { name: e.target.value })} placeholder="T.ex. Elara, Björn, Ljuva…"
+                        style={{ width: "100%", padding: "8px 12px", borderRadius: 8, border: "1px solid #c9a84c88", background: "rgba(255,255,255,0.6)", fontSize: 17 }} />
+                    </div>
+
+                    <div style={{ marginBottom: 14 }}>
+                      <label style={{ fontFamily: "'Cinzel', serif", fontSize: 14, color: "#5a3a28", display: "block", marginBottom: 8 }}>Klass *</label>
+                      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 8 }}>
+                        {CLASSES.map(cls => (
+                          <button key={cls.id} onClick={() => updateHero(idx, { classId: cls.id })}
+                            style={{
+                              padding: "12px 10px", borderRadius: 10, cursor: "pointer", textAlign: "center",
+                              border: hero.classId === cls.id ? "2px solid " + cls.color : "1px solid #ccc",
+                              background: hero.classId === cls.id ? cls.color + "11" : "rgba(255,255,255,0.5)",
+                              transition: "all 0.2s"
+                            }}>
+                            <div style={{ fontSize: 28 }}>{cls.icon}</div>
+                            <div style={{ fontFamily: "'Cinzel', serif", fontWeight: 700, fontSize: 14, color: cls.color, marginTop: 4 }}>{cls.name}</div>
+                            <div style={{ fontSize: 12, color: "#5a3a28", marginTop: 2 }}>{cls.stat}</div>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div style={{ marginBottom: 14 }}>
+                      <label style={{ fontFamily: "'Cinzel', serif", fontSize: 14, color: "#5a3a28", display: "block", marginBottom: 4 }}>Utseende</label>
+                      <input value={hero.appearance} onChange={e => updateHero(idx, { appearance: e.target.value })} placeholder="T.ex. silverhår, lång, bär alltid en röd kappa…"
+                        style={{ width: "100%", padding: "8px 12px", borderRadius: 8, border: "1px solid #c9a84c88", background: "rgba(255,255,255,0.6)", fontSize: 16 }} />
+                    </div>
+
+                    <div>
+                      <label style={{ fontFamily: "'Cinzel', serif", fontSize: 14, color: "#5a3a28", display: "block", marginBottom: 4 }}>Bakgrund</label>
+                      <textarea value={hero.background} onChange={e => updateHero(idx, { background: e.target.value })} placeholder="T.ex. Letar efter sin försvunna mormor…" rows={2}
+                        style={{ width: "100%", padding: "8px 12px", borderRadius: 8, border: "1px solid #c9a84c88", background: "rgba(255,255,255,0.6)", fontSize: 16, resize: "vertical" }} />
+                    </div>
+                  </div>
+                );
+              })}
+
+              {heroes.length < 4 && (
+                <button onClick={addHero} style={{
+                  width: "100%", padding: "14px", borderRadius: 10, border: "2px dashed #c9a84c88",
+                  background: "transparent", cursor: "pointer", fontFamily: "'Cinzel', serif", fontSize: 15, color: "#5a3a28", marginBottom: 24
+                }}>
+                  + Lägg till hjälte
+                </button>
+              )}
+
+              <button onClick={startAdventure} disabled={!canStart()}
+                style={{
+                  width: "100%", padding: "16px", borderRadius: 10, border: "none",
+                  background: canStart() ? "#2c1810" : "#999", color: "#e8d48b",
+                  fontFamily: "'Cinzel', serif", fontSize: 18, letterSpacing: 2, cursor: canStart() ? "pointer" : "not-allowed",
+                  boxShadow: canStart() ? "0 4px 16px rgba(44,24,16,0.4)" : "none", transition: "all 0.2s"
+                }}>
+                Börja äventyret {"\u2694\uFE0F"}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* ═══ ADVENTURE ═══ */}
+        {phase === "adventure" && (
+          <div>
+            {/* Hero status bar */}
+            <div style={{
+              position: "sticky", top: 0, zIndex: 10, background: "#2c1810", padding: "10px 20px",
+              display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", borderBottom: "2px solid #c9a84c44",
+              boxShadow: "0 2px 12px rgba(0,0,0,0.3)"
+            }}>
+              {heroes.map((h, i) => {
+                const cls = CLASSES.find(c => c.id === h.classId);
+                return (
+                  <div key={i} style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
+                    <span style={{ fontSize: 18 }}>{cls?.icon}</span>
+                    <span style={{ fontFamily: "'Cinzel', serif", fontSize: 14, color: "#e8d48b", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: 80 }}>{h.name}</span>
+                    <span style={{ fontSize: 13, letterSpacing: -2 }}>
+                      {Array.from({ length: MAX_HEARTS }).map((_, j) => (
+                        <span key={j} style={{ cursor: "pointer", opacity: j < h.hearts ? 1 : 0.25 }}
+                          onClick={() => updateHero(i, { hearts: j < h.hearts ? j : j + 1 })}>{"\u2764\uFE0F"}</span>
+                      ))}
+                    </span>
+                    {!h.specialUsed && (
+                      <button onClick={() => updateHero(i, { specialUsed: true })} title={"Använd specialkraft: " + (cls?.special || '')}
+                        style={{ background: "#c9a84c33", border: "1px solid #c9a84c66", borderRadius: 6, padding: "2px 6px", fontSize: 12, color: "#e8d48b", cursor: "pointer", fontFamily: "'Cinzel', serif", whiteSpace: "nowrap" }}>
+                        {"\u2726"}
+                      </button>
+                    )}
+                    {h.specialUsed && <span style={{ fontSize: 11, color: "#888" }} title="Specialkraft använd">{"\u2713"}</span>}
+                  </div>
+                );
+              })}
+              <div style={{ marginLeft: "auto", display: "flex", gap: 6 }}>
+                <button onClick={() => { setPhase("create"); }} style={{ background: "none", border: "1px solid #c9a84c44", borderRadius: 6, padding: "4px 10px", fontSize: 12, color: "#c9a84c", cursor: "pointer", fontFamily: "'Cinzel', serif" }}>
+                  {"\u270F\uFE0F"} Redigera
+                </button>
+                <button onClick={resetAll} style={{ background: "none", border: "1px solid #8b223244", borderRadius: 6, padding: "4px 10px", fontSize: 12, color: "#8b2232", cursor: "pointer", fontFamily: "'Cinzel', serif" }}>
+                  {"\u21BA"} Nytt
+                </button>
+              </div>
+            </div>
+
+            {/* Scene tabs */}
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 6, padding: "16px 20px", background: "rgba(201,168,76,0.08)", borderBottom: "1px solid rgba(201,168,76,0.15)" }}>
+              {scenes.map((s, i) => (
+                <button key={i} onClick={() => setCurrentScene(i)}
+                  style={{
+                    padding: "6px 14px", borderRadius: 20, fontSize: 14, fontFamily: "'Cinzel', serif", cursor: "pointer",
+                    border: currentScene === i ? "2px solid #c9a84c" : "1px solid #ccc",
+                    background: currentScene === i ? "#c9a84c22" : "white", color: "#2c1810", transition: "all 0.2s"
+                  }}>
+                  {s.number ? s.number + ". " + s.title : s.title}
+                </button>
+              ))}
+            </div>
+
+            {/* Current scene content */}
+            <div style={{ padding: "40px 30px 60px", animation: "fadeIn 0.4s ease-out" }} key={currentScene}>
+              {scenes[currentScene]?.number && (
+                <div style={{ fontFamily: "'Cinzel Decorative', serif", fontSize: 13, color: "#2a4a7f", textTransform: "uppercase", letterSpacing: 3, marginBottom: 6 }}>
+                  Scen {scenes[currentScene].number}
+                </div>
+              )}
+              <h3 style={{ fontFamily: "'Cinzel Decorative', serif", fontSize: "clamp(22px,5vw,32px)", color: "#8b2232", marginBottom: 20, letterSpacing: 1 }}>
+                {scenes[currentScene]?.title}
+              </h3>
+              {scenes[currentScene]?.content}
+
+              <div style={{ display: "flex", justifyContent: "space-between", marginTop: 40, paddingTop: 20, borderTop: "1px solid rgba(201,168,76,0.3)" }}>
+                <button onClick={() => { setCurrentScene(Math.max(0, currentScene - 1)); window.scrollTo(0,0); }} disabled={currentScene === 0}
+                  style={{ padding: "10px 20px", borderRadius: 8, border: "1px solid #c9a84c", background: currentScene === 0 ? "#eee" : "white", cursor: currentScene === 0 ? "default" : "pointer", fontFamily: "'Cinzel', serif", fontSize: 15, color: "#2c1810", opacity: currentScene === 0 ? 0.4 : 1 }}>
+                  {"\u2190"} Föregående
+                </button>
+                <button onClick={() => { setCurrentScene(Math.min(scenes.length - 1, currentScene + 1)); window.scrollTo(0,0); }} disabled={currentScene === scenes.length - 1}
+                  style={{ padding: "10px 20px", borderRadius: 8, border: "none", background: currentScene === scenes.length - 1 ? "#ccc" : "#2c1810", color: "#e8d48b", cursor: currentScene === scenes.length - 1 ? "default" : "pointer", fontFamily: "'Cinzel', serif", fontSize: 15, opacity: currentScene === scenes.length - 1 ? 0.5 : 1 }}>
+                  Nästa {"\u2192"}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ─── Mount ───
+const root = ReactDOM.createRoot(document.getElementById("root"));
+root.render(<Trollskogen />);
+</script>
+</body>
+</html>
